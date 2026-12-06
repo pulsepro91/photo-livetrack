@@ -1,0 +1,1364 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live AR Face-Mesh Studio</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #09090b;
+      color: #f4f4f5;
+      overflow-x: hidden;
+    }
+    /* Custom range slider styling */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #27272a;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -5px;
+      background-color: #6366f1;
+      height: 16px;
+      width: 16px;
+      border-radius: 50%;
+      border: 2px solid #ffffff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+      transition: transform 0.1s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background-color: #818cf8;
+    }
+    /* Custom scrollbar for controls */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #18181b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #3f3f46;
+      border-radius: 3px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-zinc-950 text-zinc-100 selection:bg-indigo-500 selection:text-white">
+
+  <!-- Top Navigation Header -->
+  <header class="border-b border-zinc-800/80 bg-zinc-900/60 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14.828 14.828a4 4 0 01-5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-bold text-base sm:text-lg tracking-tight text-white leading-none">PersonaMesh AR</h1>
+          <p class="text-[11px] text-zinc-400 mt-0.5">Real-Time 478-Point WebGL Face Projection</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Status Pill -->
+        <div id="statusBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-800/90 border border-zinc-700/80 text-xs font-medium text-zinc-300">
+          <span id="statusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="statusText">Loading AI Models...</span>
+        </div>
+
+        <!-- Snapshot Button -->
+        <button id="snapshotBtn" disabled class="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs sm:text-sm font-semibold shadow-lg shadow-indigo-600/20 transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span class="hidden sm:inline">Capture</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notification Toast Box (Replaces alert) -->
+  <div id="toastBox" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div class="bg-zinc-800 border border-zinc-700 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-sm font-medium">
+      <span id="toastIcon" class="text-indigo-400">ℹ️</span>
+      <span id="toastMsg">Notification message</span>
+    </div>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    
+    <!-- Left / Center Stage: Interactive Live Viewport -->
+    <div class="lg:col-span-8 flex flex-col gap-4">
+      <div id="viewportContainer" class="relative w-full aspect-[4/3] sm:aspect-video bg-zinc-900 rounded-2xl overflow-hidden border border-zinc-800 shadow-2xl select-none group">
+        
+        <!-- Hidden Video Source -->
+        <video id="webcamVideo" autoplay playsinline muted class="hidden"></video>
+        
+        <!-- Primary Output Canvas (WebGL + 2D Composite) -->
+        <canvas id="outputCanvas" class="w-full h-full object-cover block"></canvas>
+
+        <!-- Split-Screen Comparison Divider Line -->
+        <div id="splitDivider" class="hidden absolute top-0 bottom-0 w-0.5 bg-white/90 shadow-[0_0_12px_rgba(0,0,0,0.8)] pointer-events-none z-20" style="left: 50%;">
+          <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-zinc-900/90 border-2 border-white flex items-center justify-center shadow-lg">
+            <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4m0 6l-4 4-4-4" transform="rotate(90 12 12)" />
+            </svg>
+          </div>
+          <span class="absolute top-3 right-3 px-2 py-0.5 rounded bg-black/60 backdrop-blur text-[10px] font-semibold uppercase tracking-wider text-zinc-200 whitespace-nowrap">Original</span>
+          <span class="absolute top-3 left-3 px-2 py-0.5 rounded bg-indigo-600/80 backdrop-blur text-[10px] font-semibold uppercase tracking-wider text-white whitespace-nowrap">AR Face</span>
+        </div>
+
+        <!-- Camera Permission & Start Overlay -->
+        <div id="cameraOverlay" class="absolute inset-0 bg-zinc-950/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-30">
+          <div class="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center mb-4 text-indigo-400">
+            <svg class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <h2 class="text-xl sm:text-2xl font-bold text-white mb-2">Enable Live Camera Tracking</h2>
+          <p class="text-zinc-400 text-sm max-w-md mb-6 leading-relaxed">
+            Allow camera access so MediaPipe can map 478 3D facial landmarks in real time. All video processing happens 100% locally in your browser—no video is ever uploaded.
+          </p>
+          <button id="startCameraBtn" disabled class="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-wait text-white font-semibold text-sm shadow-xl shadow-indigo-600/25 transition flex items-center gap-2.5 active:scale-95">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span id="startBtnLabel">Initializing AI Engine...</span>
+          </button>
+          <p id="cameraErrorMsg" class="hidden mt-4 text-rose-400 text-xs bg-rose-950/50 border border-rose-800/60 px-4 py-2.5 rounded-lg max-w-md"></p>
+        </div>
+
+        <!-- Bottom HUD Bar (FPS & Wireframe Toggle) -->
+        <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between pointer-events-none z-20">
+          <div class="flex items-center gap-2 pointer-events-auto">
+            <span id="fpsCounter" class="px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 text-[11px] font-mono text-zinc-300">0 FPS</span>
+            <span id="faceDetectedBadge" class="px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 text-[11px] font-medium text-zinc-400">No Face</span>
+          </div>
+
+          <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="toggleMeshBtn" class="px-3 py-1.5 rounded-lg bg-black/60 hover:bg-black/80 backdrop-blur-md border border-white/15 text-xs font-medium text-zinc-200 transition flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+              </svg>
+              <span>3D Mesh: <b id="meshStateLabel" class="text-zinc-400">OFF</b></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Tips Strip -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-zinc-400">
+        <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-xl p-3 flex items-center gap-2.5">
+          <span class="text-base">🗣️</span>
+          <span><strong class="text-zinc-200">Dynamic Lip-Sync:</strong> Open your mouth, smile, or blink—the 3D mesh deforms live.</span>
+        </div>
+        <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-xl p-3 flex items-center gap-2.5">
+          <span class="text-base">📸</span>
+          <span><strong class="text-zinc-200">Best Photo Tips:</strong> Upload a clear, front-facing portrait with even lighting.</span>
+        </div>
+        <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-xl p-3 flex items-center gap-2.5">
+          <span class="text-base">🎚️</span>
+          <span><strong class="text-zinc-200">Color Blending:</strong> Use Skin Match & Feathering sliders to blend edges naturally.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Sidebar: Target Persona & Real-Time Controls -->
+    <div class="lg:col-span-4 flex flex-col gap-5 bg-zinc-900/80 border border-zinc-800 rounded-2xl p-5 shadow-xl">
+      
+      <!-- Section 1: Target Face Selection -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-sm font-semibold text-white uppercase tracking-wider">1. Target Identity</h3>
+          <label for="faceUploadInput" class="cursor-pointer text-xs font-semibold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 transition">
+            <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+            Upload Photo
+          </label>
+          <input type="file" id="faceUploadInput" accept="image/*" class="hidden" />
+        </div>
+
+        <!-- Preset Avatars & Custom Upload Grid -->
+        <div id="presetGrid" class="grid grid-cols-4 gap-2.5">
+          <!-- Custom Upload Button Tile -->
+          <button id="uploadTileBtn" class="aspect-square rounded-xl border-2 border-dashed border-zinc-700 hover:border-indigo-500 bg-zinc-800/40 hover:bg-zinc-800 flex flex-col items-center justify-center gap-1 text-zinc-400 hover:text-indigo-400 transition group p-1">
+            <svg class="w-5 h-5 group-hover:scale-110 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+            <span class="text-[10px] font-medium">Custom</span>
+          </button>
+          <!-- Presets will be injected via JS -->
+        </div>
+        <p id="targetStatusText" class="text-[11px] text-zinc-400 mt-2">Select a preset avatar or upload any portrait photo.</p>
+      </div>
+
+      <hr class="border-zinc-800" />
+
+      <!-- Section 2: Real-Time Blending & Lighting Controls -->
+      <div class="flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-white uppercase tracking-wider">2. Realism & Blending</h3>
+          <button id="resetControlsBtn" class="text-[11px] text-zinc-400 hover:text-white transition">Reset Defaults</button>
+        </div>
+
+        <!-- Opacity / Blend Strength -->
+        <div>
+          <div class="flex justify-between text-xs mb-1.5">
+            <span class="text-zinc-300 font-medium">Mask Opacity</span>
+            <span id="opacityVal" class="font-mono text-indigo-400">92%</span>
+          </div>
+          <input type="range" id="opacitySlider" min="0" max="100" value="92" class="w-full" />
+        </div>
+
+        <!-- Edge Feathering -->
+        <div>
+          <div class="flex justify-between text-xs mb-1.5">
+            <span class="text-zinc-300 font-medium">Edge Feathering (Softness)</span>
+            <span id="featherVal" class="font-mono text-indigo-400">45%</span>
+          </div>
+          <input type="range" id="featherSlider" min="5" max="90" value="45" class="w-full" />
+        </div>
+
+        <!-- Skin Tone Color Matching -->
+        <div>
+          <div class="flex justify-between text-xs mb-1.5">
+            <span class="text-zinc-300 font-medium">Auto Skin Tone Match</span>
+            <span id="skinMatchVal" class="font-mono text-indigo-400">65%</span>
+          </div>
+          <input type="range" id="skinMatchSlider" min="0" max="100" value="65" class="w-full" />
+        </div>
+
+        <!-- Brightness / Exposure -->
+        <div>
+          <div class="flex justify-between text-xs mb-1.5">
+            <span class="text-zinc-300 font-medium">Lighting / Brightness</span>
+            <span id="brightnessVal" class="font-mono text-indigo-400">100%</span>
+          </div>
+          <input type="range" id="brightnessSlider" min="50" max="150" value="100" class="w-full" />
+        </div>
+
+        <!-- Mouth / Inner Lip Cutout Toggle -->
+        <div class="flex items-center justify-between pt-1">
+          <div>
+            <span class="text-xs font-medium text-zinc-200 block">Real Mouth Interior</span>
+            <span class="text-[11px] text-zinc-500">Reveals your real teeth/tongue when speaking</span>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="mouthCutoutToggle" checked class="sr-only peer">
+            <div class="w-9 h-5 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
+          </label>
+        </div>
+      </div>
+
+      <hr class="border-zinc-800" />
+
+      <!-- Section 3: Before / After Split Slider -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm font-semibold text-white uppercase tracking-wider">3. Before / After Split</h3>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="splitToggle" class="sr-only peer">
+            <div class="w-9 h-5 bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
+          </label>
+        </div>
+        <div id="splitSliderWrapper" class="opacity-40 pointer-events-none transition-opacity">
+          <div class="flex justify-between text-xs mb-1.5">
+            <span class="text-zinc-400">Split Position</span>
+            <span id="splitVal" class="font-mono text-indigo-400">50%</span>
+          </div>
+          <input type="range" id="splitSlider" min="0" max="100" value="50" class="w-full" />
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Snapshot Preview Modal -->
+  <div id="snapshotModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-zinc-900 border border-zinc-700 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl">
+      <div class="p-4 border-b border-zinc-800 flex items-center justify-between">
+        <h3 class="font-semibold text-white text-sm">Captured AR Snapshot</h3>
+        <button id="closeModalBtn" class="text-zinc-400 hover:text-white p-1">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="p-4 bg-zinc-950 flex justify-center">
+        <img id="snapshotPreviewImg" src="" alt="Snapshot" class="rounded-xl max-h-[60vh] w-auto border border-zinc-800" />
+      </div>
+      <div class="p-4 border-t border-zinc-800 flex justify-end gap-3">
+        <button id="discardSnapBtn" class="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold transition">Close</button>
+        <a id="downloadSnapLink" href="#" download="personamesh-ar.png" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          Download PNG
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- MediaPipe Tasks Vision & Application Logic -->
+  <script type="module">
+    import {
+      FaceLandmarker,
+      FilesetResolver
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+    // =========================================================================
+    // 1. CANONICAL FACE TRIANGULATION & CONTOUR INDICES (MediaPipe 468/478 Mesh)
+    // =========================================================================
+    // Outer oval contour for smooth feathering mask
+    const FACE_OVAL_INDICES = [
+      10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288,
+      397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
+      172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109
+    ];
+
+    // Inner lip contour (used to reveal user's actual mouth interior when speaking)
+    const INNER_LIP_INDICES = [
+      78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308,
+      324, 318, 402, 317, 14, 87, 178, 88, 95
+    ];
+
+    // =========================================================================
+    // 2. BUILT-IN PROCEDURAL / ILLUSTRATED PRESET FACES
+    // =========================================================================
+    // We generate high-res, richly shaded procedural portraits on offscreen canvases
+    // so they work 100% reliably without external CORS issues, while also supporting
+    // any user-uploaded real photograph.
+    function createProceduralPortrait(config) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+
+      // Background
+      ctx.fillStyle = config.bg;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Base face gradient
+      const faceGrad = ctx.createRadialGradient(256, 230, 30, 256, 256, 210);
+      faceGrad.addColorStop(0, config.skinLight);
+      faceGrad.addColorStop(0.7, config.skinBase);
+      faceGrad.addColorStop(1, config.skinShadow);
+      ctx.fillStyle = faceGrad;
+      ctx.beginPath();
+      ctx.ellipse(256, 260, 155, 205, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cheek warmth / blush or cyber accents
+      if (config.cheekColor) {
+        const leftCheek = ctx.createRadialGradient(185, 290, 5, 185, 290, 48);
+        leftCheek.addColorStop(0, config.cheekColor);
+        leftCheek.addColorStop(1, 'transparent');
+        ctx.fillStyle = leftCheek;
+        ctx.fillRect(120, 230, 130, 120);
+
+        const rightCheek = ctx.createRadialGradient(327, 290, 5, 327, 290, 48);
+        rightCheek.addColorStop(0, config.cheekColor);
+        rightCheek.addColorStop(1, 'transparent');
+        ctx.fillStyle = rightCheek;
+        ctx.fillRect(262, 230, 130, 120);
+      }
+
+      // Eyebrows
+      ctx.strokeStyle = config.browColor;
+      ctx.lineWidth = 11;
+      ctx.lineCap = 'round';
+      // Left brow
+      ctx.beginPath();
+      ctx.moveTo(155, 200);
+      ctx.quadraticCurveTo(192, 184, 226, 198);
+      ctx.stroke();
+      // Right brow
+      ctx.beginPath();
+      ctx.moveTo(286, 198);
+      ctx.quadraticCurveTo(320, 184, 357, 200);
+      ctx.stroke();
+
+      // Eyes (Sclera + Iris + Pupil + Catchlight)
+      const drawEye = (cx, cy) => {
+        // Eye socket shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 34, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Sclera
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 28, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Iris
+        ctx.fillStyle = config.eyeColor;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pupil
+        ctx.fillStyle = '#09090b';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Catchlight
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(cx - 3, cy - 3, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Upper lash line
+        ctx.strokeStyle = '#18181b';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - 29, cy + 1);
+        ctx.quadraticCurveTo(cx, cy - 16, cx + 29, cy + 1);
+        ctx.stroke();
+      };
+      drawEye(192, 224);
+      drawEye(320, 224);
+
+      // Nose bridge & tip shading
+      const noseGrad = ctx.createLinearGradient(236, 220, 276, 220);
+      noseGrad.addColorStop(0, 'rgba(0,0,0,0.14)');
+      noseGrad.addColorStop(0.5, 'rgba(255,255,255,0.22)');
+      noseGrad.addColorStop(1, 'rgba(0,0,0,0.14)');
+      ctx.fillStyle = noseGrad;
+      ctx.beginPath();
+      ctx.moveTo(246, 222);
+      ctx.lineTo(266, 222);
+      ctx.lineTo(274, 294);
+      ctx.quadraticCurveTo(256, 306, 238, 294);
+      ctx.closePath();
+      ctx.fill();
+
+      // Nostrils
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath();
+      ctx.ellipse(244, 296, 6, 3.5, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(268, 296, 6, 3.5, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Lips
+      // Upper lip
+      ctx.fillStyle = config.lipUpper;
+      ctx.beginPath();
+      ctx.moveTo(212, 344);
+      ctx.quadraticCurveTo(238, 330, 256, 336);
+      ctx.quadraticCurveTo(274, 330, 300, 344);
+      ctx.quadraticCurveTo(256, 348, 212, 344);
+      ctx.fill();
+
+      // Lower lip
+      ctx.fillStyle = config.lipLower;
+      ctx.beginPath();
+      ctx.moveTo(212, 344);
+      ctx.quadraticCurveTo(256, 372, 300, 344);
+      ctx.quadraticCurveTo(256, 348, 212, 344);
+      ctx.fill();
+
+      // Cyber / Fantasy / Makeup details
+      if (config.style === 'cyber') {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(145, 250);
+        ctx.lineTo(175, 265);
+        ctx.lineTo(175, 320);
+        ctx.moveTo(367, 250);
+        ctx.lineTo(337, 265);
+        ctx.lineTo(337, 320);
+        ctx.stroke();
+
+        // Forehead circuit
+        ctx.beginPath();
+        ctx.arc(256, 150, 8, 0, Math.PI * 2);
+        ctx.moveTo(256, 158);
+        ctx.lineTo(256, 185);
+        ctx.stroke();
+      } else if (config.style === 'golden') {
+        // Golden shimmer freckles
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.65)';
+        const dots = [[175,270],[190,276],[205,268],[307,268],[322,276],[337,270],[256,282]];
+        dots.forEach(([dx, dy]) => {
+          ctx.beginPath();
+          ctx.arc(dx, dy, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      } else if (config.style === 'noir') {
+        // Dramatic contour & red lipstick
+        ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(155, 265);
+        ctx.lineTo(185, 325);
+        ctx.moveTo(357, 265);
+        ctx.lineTo(327, 325);
+        ctx.stroke();
+      }
+
+      return c;
+    }
+
+    const PRESETS = [
+      {
+        id: 'cyber',
+        name: 'Cyber Android',
+        config: {
+          style: 'cyber',
+          bg: '#0f172a',
+          skinLight: '#e2e8f0',
+          skinBase: '#94a3b8',
+          skinShadow: '#475569',
+          browColor: '#1e293b',
+          eyeColor: '#0284c7',
+          lipUpper: '#475569',
+          lipLower: '#64748b',
+          cheekColor: 'rgba(56, 189, 248, 0.25)'
+        }
+      },
+      {
+        id: 'golden',
+        name: 'Sunlit Statue',
+        config: {
+          style: 'golden',
+          bg: '#422006',
+          skinLight: '#fef08a',
+          skinBase: '#eab308',
+          skinShadow: '#a16207',
+          browColor: '#713f12',
+          eyeColor: '#b45309',
+          lipUpper: '#ca8a04',
+          lipLower: '#eab308',
+          cheekColor: 'rgba(254, 240, 138, 0.3)'
+        }
+      },
+      {
+        id: 'noir',
+        name: 'Pop Glam',
+        config: {
+          style: 'noir',
+          bg: '#3f1d2e',
+          skinLight: '#ffe4e6',
+          skinBase: '#fecdd3',
+          skinShadow: '#fda4af',
+          browColor: '#18181b',
+          eyeColor: '#10b981',
+          lipUpper: '#be123c',
+          lipLower: '#e11d48',
+          cheekColor: 'rgba(244, 63, 94, 0.28)'
+        }
+      }
+    ];
+
+    // =========================================================================
+    // 3. DELAUNAY TRIANGULATION HELPER (For Arbitrary 468-Point Face Mesh)
+    // =========================================================================
+    // Bowyer-Watson 2D Delaunay triangulation on normalized canonical UVs so any
+    // detected target face photo is cleanly tessellated into ~880 triangles.
+    function computeDelaunayTriangles(points) {
+      const n = points.length;
+      if (n < 3) return [];
+
+      // Super-triangle encompassing [0, 1] x [0, 1]
+      const st = [
+        { x: -10, y: -10 },
+        { x: 10, y: -10 },
+        { x: 0, y: 10 }
+      ];
+      const allPts = points.concat(st);
+      let triangles = [[n, n + 1, n + 2]];
+
+      const circumcircleContains = (tri, p) => {
+        const a = allPts[tri[0]], b = allPts[tri[1]], c = allPts[tri[2]];
+        const ax = a.x - p.x, ay = a.y - p.y;
+        const bx = b.x - p.x, by = b.y - p.y;
+        const cx = c.x - p.x, cy = c.y - p.y;
+        const det =
+          (ax * ax + ay * ay) * (bx * cy - cx * by) -
+          (bx * bx + by * by) * (ax * cy - cx * ay) +
+          (cx * cx + cy * cy) * (ax * by - bx * ay);
+        // Check orientation
+        const orient = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        return orient > 0 ? det > 0 : det < 0;
+      };
+
+      for (let i = 0; i < n; i++) {
+        const p = allPts[i];
+        const badTriangles = [];
+        for (let t = 0; t < triangles.length; t++) {
+          if (circumcircleContains(triangles[t], p)) {
+            badTriangles.push(triangles[t]);
+          }
+        }
+
+        const polygon = [];
+        for (let t = 0; t < badTriangles.length; t++) {
+          const tri = badTriangles[t];
+          const edges = [
+            [tri[0], tri[1]],
+            [tri[1], tri[2]],
+            [tri[2], tri[0]]
+          ];
+          for (let e = 0; e < 3; e++) {
+            const edge = edges[e];
+            let shared = false;
+            for (let t2 = 0; t2 < badTriangles.length; t2++) {
+              if (t === t2) continue;
+              const tri2 = badTriangles[t2];
+              if (
+                (tri2[0] === edge[0] && tri2[1] === edge[1]) ||
+                (tri2[1] === edge[0] && tri2[0] === edge[1]) ||
+                (tri2[1] === edge[0] && tri2[2] === edge[1]) ||
+                (tri2[2] === edge[0] && tri2[1] === edge[1]) ||
+                (tri2[2] === edge[0] && tri2[0] === edge[1]) ||
+                (tri2[0] === edge[0] && tri2[2] === edge[1])
+              ) {
+                shared = true;
+                break;
+              }
+            }
+            if (!shared) polygon.push(edge);
+          }
+        }
+
+        triangles = triangles.filter(tri => !badTriangles.includes(tri));
+        for (let e = 0; e < polygon.length; e++) {
+          triangles.push([polygon[e][0], polygon[e][1], i]);
+        }
+      }
+
+      // Filter out triangles connected to super-triangle vertices
+      return triangles.filter(tri => tri[0] < n && tri[1] < n && tri[2] < n);
+    }
+
+    // =========================================================================
+    // 4. WEBGL HARDWARE-ACCELERATED FACE MESH WARPER
+    // =========================================================================
+    class WebGLFaceWarper {
+      constructor(width, height) {
+        this.canvas = document.createElement('canvas');
+        this.canvas.width = width;
+        this.canvas.height = height;
+        this.gl = this.canvas.getContext('webgl', {
+          alpha: true,
+          premultipliedAlpha: false,
+          antialias: true
+        });
+
+        this.initShaders();
+        this.initBuffers();
+      }
+
+      resize(width, height) {
+        if (this.canvas.width !== width || this.canvas.height !== height) {
+          this.canvas.width = width;
+          this.canvas.height = height;
+          this.gl.viewport(0, 0, width, height);
+        }
+      }
+
+      initShaders() {
+        const gl = this.gl;
+        const vsSource = `
+          attribute vec2 a_position;
+          attribute vec2 a_texCoord;
+          varying vec2 v_texCoord;
+          void main() {
+            // Convert normalized [0,1] coords (top-left origin) to WebGL clip space [-1,1]
+            vec2 clipSpace = (a_position * 2.0) - 1.0;
+            gl_Position = vec4(clipSpace.x, -clipSpace.y, 0.0, 1.0);
+            v_texCoord = a_texCoord;
+          }
+        `;
+
+        const fsSource = `
+          precision mediump float;
+          varying vec2 v_texCoord;
+          uniform sampler2D u_image;
+          uniform vec3 u_colorTint;
+          uniform float u_tintStrength;
+          uniform float u_brightness;
+
+          void main() {
+            vec4 texColor = texture2D(u_image, v_texCoord);
+            // Apply skin tone color harmony matching
+            vec3 tinted = texColor.rgb * u_colorTint;
+            vec3 finalRgb = mix(texColor.rgb, tinted, u_tintStrength) * u_brightness;
+            gl_FragColor = vec4(clamp(finalRgb, 0.0, 1.0), texColor.a);
+          }
+        `;
+
+        const compile = (type, src) => {
+          const s = gl.createShader(type);
+          gl.shaderSource(s, src);
+          gl.compileShader(s);
+          return s;
+        };
+
+        const vs = compile(gl.VERTEX_SHADER, vsSource);
+        const fs = compile(gl.FRAGMENT_SHADER, fsSource);
+        this.program = gl.createProgram();
+        gl.attachShader(this.program, vs);
+        gl.attachShader(this.program, fs);
+        gl.linkProgram(this.program);
+        gl.useProgram(this.program);
+
+        this.posLoc = gl.getAttribLocation(this.program, 'a_position');
+        this.texLoc = gl.getAttribLocation(this.program, 'a_texCoord');
+        this.tintLoc = gl.getUniformLocation(this.program, 'u_colorTint');
+        this.tintStrengthLoc = gl.getUniformLocation(this.program, 'u_tintStrength');
+        this.brightnessLoc = gl.getUniformLocation(this.program, 'u_brightness');
+
+        this.texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      }
+
+      initBuffers() {
+        const gl = this.gl;
+        this.posBuffer = gl.createBuffer();
+        this.texBuffer = gl.createBuffer();
+      }
+
+      setTargetTexture(imageSource) {
+        const gl = this.gl;
+        gl.bindTexture(gl.TEXTURE_2D, this.texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imageSource);
+      }
+
+      render(liveLandmarks, targetUVs, triangles, options) {
+        const gl = this.gl;
+        gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        if (!liveLandmarks || !targetUVs || !triangles || triangles.length === 0) return;
+
+        gl.useProgram(this.program);
+        gl.uniform3f(this.tintLoc, options.tintR, options.tintG, options.tintB);
+        gl.uniform1f(this.tintStrengthLoc, options.skinMatch);
+        gl.uniform1f(this.brightnessLoc, options.brightness);
+
+        const numVerts = triangles.length * 3;
+        const posData = new Float32Array(numVerts * 2);
+        const texData = new Float32Array(numVerts * 2);
+
+        let ptr = 0;
+        for (let i = 0; i < triangles.length; i++) {
+          const tri = triangles[i];
+          for (let j = 0; j < 3; j++) {
+            const idx = tri[j];
+            const lp = liveLandmarks[idx];
+            const tp = targetUVs[idx];
+            posData[ptr] = lp.x;
+            posData[ptr + 1] = lp.y;
+            texData[ptr] = tp.x;
+            texData[ptr + 1] = tp.y;
+            ptr += 2;
+          }
+        }
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, posData, gl.DYNAMIC_DRAW);
+        gl.enableVertexAttribArray(this.posLoc);
+        gl.vertexAttribPointer(this.posLoc, 2, gl.FLOAT, false, 0, 0);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.texBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, texData, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(this.texLoc);
+        gl.vertexAttribPointer(this.texLoc, 2, gl.FLOAT, false, 0, 0);
+
+        gl.drawArrays(gl.TRIANGLES, 0, numVerts);
+      }
+    }
+
+    // =========================================================================
+    // 5. MAIN APPLICATION STATE & DOM REFERENCES
+    // =========================================================================
+    const videoEl = document.getElementById('webcamVideo');
+    const outputCanvas = document.getElementById('outputCanvas');
+    const ctx = outputCanvas.getContext('2d', { willReadFrequently: true });
+
+    // Offscreen compositing canvases
+    const maskCanvas = document.createElement('canvas');
+    const maskCtx = maskCanvas.getContext('2d');
+    const compositeCanvas = document.createElement('canvas');
+    const compositeCtx = compositeCanvas.getContext('2d');
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = 64;
+    sampleCanvas.height = 64;
+    const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+
+    let liveLandmarker = null;
+    let imageLandmarker = null;
+    let warper = null;
+
+    let targetUVs = null;
+    let meshTriangles = null;
+    let targetAvgSkin = { r: 210, g: 175, b: 155 };
+    let activePresetId = 'cyber';
+
+    let isCameraRunning = false;
+    let showWireframe = false;
+    let lastVideoTime = -1;
+    let frameCount = 0;
+    let lastFpsUpdate = performance.now();
+
+    // User Adjustable Parameters
+    const state = {
+      opacity: 0.92,
+      feather: 0.45,
+      skinMatch: 0.65,
+      brightness: 1.0,
+      mouthCutout: true,
+      splitEnabled: false,
+      splitPos: 0.5
+    };
+
+    // UI Elements
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const startCameraBtn = document.getElementById('startCameraBtn');
+    const startBtnLabel = document.getElementById('startBtnLabel');
+    const cameraOverlay = document.getElementById('cameraOverlay');
+    const cameraErrorMsg = document.getElementById('cameraErrorMsg');
+    const fpsCounter = document.getElementById('fpsCounter');
+    const faceDetectedBadge = document.getElementById('faceDetectedBadge');
+    const snapshotBtn = document.getElementById('snapshotBtn');
+    const targetStatusText = document.getElementById('targetStatusText');
+
+    function showToast(msg, icon = '✨') {
+      const box = document.getElementById('toastBox');
+      document.getElementById('toastMsg').textContent = msg;
+      document.getElementById('toastIcon').textContent = icon;
+      box.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        box.classList.add('translate-y-20', 'opacity-0');
+      }, 3200);
+    }
+
+    // =========================================================================
+    // 6. INITIALIZE MEDIAPIPE FACE LANDMARKER (LIVE & STATIC IMAGE MODES)
+    // =========================================================================
+    async function initMediaPipe() {
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+
+        const modelAssetPath =
+          "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+
+        // 1. Live Video Landmarker
+        liveLandmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath, delegate: "GPU" },
+          runningMode: "VIDEO",
+          numFaces: 1,
+          minFaceDetectionConfidence: 0.5,
+          minFacePresenceConfidence: 0.5,
+          minTrackingConfidence: 0.5
+        });
+
+        // 2. Static Image Landmarker (for extracting UVs from uploaded photos)
+        imageLandmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath, delegate: "GPU" },
+          runningMode: "IMAGE",
+          numFaces: 1,
+          minFaceDetectionConfidence: 0.4
+        });
+
+        warper = new WebGLFaceWarper(640, 480);
+
+        // Build preset thumbnails and load default preset
+        buildPresetUI();
+        await loadPresetFace('cyber');
+
+        statusDot.classList.remove('bg-amber-400', 'animate-pulse');
+        statusDot.classList.add('bg-emerald-400');
+        statusText.textContent = 'AI Ready';
+        startCameraBtn.disabled = false;
+        startBtnLabel.textContent = 'Start Live Camera';
+      } catch (err) {
+        console.error('MediaPipe Initialization Error:', err);
+        statusDot.classList.remove('bg-amber-400');
+        statusDot.classList.add('bg-rose-500');
+        statusText.textContent = 'Model Error';
+        startBtnLabel.textContent = 'Failed to Load AI';
+        cameraErrorMsg.textContent = 'Could not load MediaPipe AI models. Please check your internet connection and refresh.';
+        cameraErrorMsg.classList.remove('hidden');
+      }
+    }
+
+    // =========================================================================
+    // 7. TARGET FACE PROCESSING (UV EXTRACTION & SKIN COLOR SAMPLING)
+    // =========================================================================
+    function sampleAverageSkinColor(sourceCanvasOrImg, landmarks) {
+      sampleCtx.drawImage(sourceCanvasOrImg, 0, 0, 64, 64);
+      const data = sampleCtx.getImageData(0, 0, 64, 64).data;
+      // Sample forehead, left cheek, right cheek, nose bridge
+      const sampleIndices = [10, 151, 50, 280, 195, 4];
+      let r = 0, g = 0, b = 0, count = 0;
+
+      for (const idx of sampleIndices) {
+        const pt = landmarks[idx];
+        if (!pt) continue;
+        const px = Math.min(63, Math.max(0, Math.floor(pt.x * 64)));
+        const py = Math.min(63, Math.max(0, Math.floor(pt.y * 64)));
+        const offset = (py * 64 + px) * 4;
+        r += data[offset];
+        g += data[offset + 1];
+        b += data[offset + 2];
+        count++;
+      }
+
+      if (count === 0) return { r: 200, g: 170, b: 150 };
+      return {
+        r: Math.max(30, r / count),
+        g: Math.max(30, g / count),
+        b: Math.max(30, b / count)
+      };
+    }
+
+    async function processTargetFaceSource(imgElement, labelName) {
+      if (!imageLandmarker || !warper) return false;
+
+      // Draw onto a normalized square/aspect canvas so MediaPipe processes cleanly
+      const procCanvas = document.createElement('canvas');
+      const maxDim = 768;
+      let w = imgElement.width || imgElement.naturalWidth;
+      let h = imgElement.height || imgElement.naturalHeight;
+      if (w > maxDim || h > maxDim) {
+        const scale = maxDim / Math.max(w, h);
+        w = Math.round(w * scale);
+        h = Math.round(h * scale);
+      }
+      procCanvas.width = w;
+      procCanvas.height = h;
+      const pCtx = procCanvas.getContext('2d');
+      pCtx.drawImage(imgElement, 0, 0, w, h);
+
+      const result = imageLandmarker.detect(procCanvas);
+      if (!result.faceLandmarks || result.faceLandmarks.length === 0) {
+        showToast('No face detected in that image. Try a clearer front-facing photo.', '⚠️');
+        return false;
+      }
+
+      // Use the first 468 canonical face landmarks
+      const landmarks = result.faceLandmarks[0].slice(0, 468);
+      targetUVs = landmarks.map(p => ({ x: p.x, y: p.y }));
+      meshTriangles = computeDelaunayTriangles(targetUVs);
+      targetAvgSkin = sampleAverageSkinColor(procCanvas, landmarks);
+
+      warper.setTargetTexture(procCanvas);
+      targetStatusText.innerHTML = `Active Persona: <strong class="text-indigo-400">${labelName}</strong> (468 landmarks locked)`;
+      return true;
+    }
+
+    async function loadPresetFace(presetId) {
+      const preset = PRESETS.find(p => p.id === presetId);
+      if (!preset) return;
+      activePresetId = presetId;
+      updatePresetSelectionUI();
+
+      const portraitCanvas = createProceduralPortrait(preset.config);
+      await processTargetFaceSource(portraitCanvas, preset.name);
+    }
+
+    function buildPresetUI() {
+      const grid = document.getElementById('presetGrid');
+      PRESETS.forEach(preset => {
+        const thumbCanvas = createProceduralPortrait(preset.config);
+        const btn = document.createElement('button');
+        btn.dataset.presetId = preset.id;
+        btn.className = 'preset-btn relative aspect-square rounded-xl overflow-hidden border-2 border-zinc-700 hover:border-indigo-400 transition group focus:outline-none';
+        btn.title = preset.name;
+
+        const img = document.createElement('img');
+        img.src = thumbCanvas.toDataURL('image/png');
+        img.alt = preset.name;
+        img.className = 'w-full h-full object-cover group-hover:scale-105 transition-transform';
+
+        const label = document.createElement('span');
+        label.className = 'absolute bottom-0 inset-x-0 bg-black/70 text-[9px] font-medium text-white py-0.5 text-center truncate px-1';
+        label.textContent = preset.name;
+
+        btn.appendChild(img);
+        btn.appendChild(label);
+        btn.addEventListener('click', () => {
+          loadPresetFace(preset.id);
+          showToast(`Switched to ${preset.name}`, '🎭');
+        });
+        grid.appendChild(btn);
+      });
+    }
+
+    function updatePresetSelectionUI() {
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        if (btn.dataset.presetId === activePresetId) {
+          btn.classList.remove('border-zinc-700');
+          btn.classList.add('border-indigo-500', 'ring-2', 'ring-indigo-500/40');
+        } else {
+          btn.classList.add('border-zinc-700');
+          btn.classList.remove('border-indigo-500', 'ring-2', 'ring-indigo-500/40');
+        }
+      });
+    }
+
+    // =========================================================================
+    // 8. WEBCAM CAPTURE & REAL-TIME RENDERING LOOP
+    // =========================================================================
+    async function startWebcam() {
+      try {
+        cameraErrorMsg.classList.add('hidden');
+        startBtnLabel.textContent = 'Requesting Access...';
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            facingMode: 'user'
+          },
+          audio: false
+        });
+
+        videoEl.srcObject = stream;
+        await videoEl.play();
+
+        const vw = videoEl.videoWidth || 640;
+        const vh = videoEl.videoHeight || 480;
+
+        outputCanvas.width = vw;
+        outputCanvas.height = vh;
+        maskCanvas.width = vw;
+        maskCanvas.height = vh;
+        compositeCanvas.width = vw;
+        compositeCanvas.height = vh;
+        warper.resize(vw, vh);
+
+        cameraOverlay.classList.add('hidden');
+        snapshotBtn.disabled = false;
+        isCameraRunning = true;
+
+        statusText.textContent = 'Live Tracking';
+        showToast('Camera active! Speak, blink, or turn your head.', '🎥');
+
+        requestAnimationFrame(renderLoop);
+      } catch (err) {
+        console.error('Webcam Error:', err);
+        startBtnLabel.textContent = 'Retry Camera Access';
+        cameraErrorMsg.textContent =
+          'Camera access was denied or unavailable. Please allow camera permissions in your browser address bar and try again.';
+        cameraErrorMsg.classList.remove('hidden');
+      }
+    }
+
+    function drawFeatheredFaceMask(landmarks, width, height) {
+      maskCtx.clearRect(0, 0, width, height);
+      maskCtx.save();
+
+      // Calculate dynamic blur radius based on face size and user feather slider
+      const leftEar = landmarks[234];
+      const rightEar = landmarks[454];
+      const faceWidthPx = Math.hypot(
+        (rightEar.x - leftEar.x) * width,
+        (rightEar.y - leftEar.y) * height
+      );
+      const blurPx = Math.max(4, Math.round(faceWidthPx * 0.14 * state.feather));
+
+      // Shrink face oval slightly toward face center so blurred edge stays inside jawline
+      const center = landmarks[1];
+      const shrink = 1.0 - state.feather * 0.12;
+
+      maskCtx.filter = `blur(${blurPx}px)`;
+      maskCtx.fillStyle = '#ffffff';
+      maskCtx.beginPath();
+      FACE_OVAL_INDICES.forEach((idx, i) => {
+        const pt = landmarks[idx];
+        const x = (center.x + (pt.x - center.x) * shrink) * width;
+        const y = (center.y + (pt.y - center.y) * shrink) * height;
+        if (i === 0) maskCtx.moveTo(x, y);
+        else maskCtx.lineTo(x, y);
+      });
+      maskCtx.closePath();
+      maskCtx.fill();
+
+      // Optional Inner Mouth Cutout so user's real mouth/teeth appear when talking
+      if (state.mouthCutout) {
+        const upperInner = landmarks[13];
+        const lowerInner = landmarks[14];
+        const mouthOpenDist = Math.hypot(
+          (lowerInner.x - upperInner.x) * width,
+          (lowerInner.y - upperInner.y) * height
+        );
+
+        // Only cut out mouth interior when mouth opens beyond threshold
+        if (mouthOpenDist > faceWidthPx * 0.025) {
+          maskCtx.globalCompositeOperation = 'destination-out';
+          maskCtx.filter = `blur(${Math.max(2, Math.round(blurPx * 0.25))}px)`;
+          maskCtx.beginPath();
+          INNER_LIP_INDICES.forEach((idx, i) => {
+            const pt = landmarks[idx];
+            const x = pt.x * width;
+            const y = pt.y * height;
+            if (i === 0) maskCtx.moveTo(x, y);
+            else maskCtx.lineTo(x, y);
+          });
+          maskCtx.closePath();
+          maskCtx.fill();
+        }
+      }
+
+      maskCtx.restore();
+    }
+
+    function drawWireframeOverlay(landmarks, width, height) {
+      if (!meshTriangles) return;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(99, 102, 241, 0.38)';
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      for (let i = 0; i < meshTriangles.length; i++) {
+        const [a, b, c] = meshTriangles[i];
+        const pa = landmarks[a], pb = landmarks[b], pc = landmarks[c];
+        ctx.moveTo(pa.x * width, pa.y * height);
+        ctx.lineTo(pb.x * width, pb.y * height);
+        ctx.lineTo(pc.x * width, pc.y * height);
+        ctx.closePath();
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function renderLoop(now) {
+      if (!isCameraRunning) return;
+
+      // FPS counter
+      frameCount++;
+      if (now - lastFpsUpdate >= 500) {
+        const fps = Math.round((frameCount * 1000) / (now - lastFpsUpdate));
+        fpsCounter.textContent = `${fps} FPS`;
+        frameCount = 0;
+        lastFpsUpdate = now;
+      }
+
+      const width = outputCanvas.width;
+      const height = outputCanvas.height;
+
+      if (videoEl.readyState >= 2 && videoEl.currentTime !== lastVideoTime) {
+        lastVideoTime = videoEl.currentTime;
+
+        // Detect live 478 facial landmarks
+        const results = liveLandmarker.detectForVideo(videoEl, now);
+
+        // 1. Draw mirrored live webcam feed as base layer
+        ctx.save();
+        ctx.translate(width, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(videoEl, 0, 0, width, height);
+        ctx.restore();
+
+        if (results.faceLandmarks && results.faceLandmarks.length > 0 && targetUVs && meshTriangles) {
+          faceDetectedBadge.textContent = 'Face Locked (478 pts)';
+          faceDetectedBadge.className =
+            'px-2.5 py-1 rounded-lg bg-emerald-950/80 backdrop-blur-md border border-emerald-500/40 text-[11px] font-medium text-emerald-300';
+
+          // Mirror live landmark X coordinates to match mirrored webcam view
+          const liveLandmarks = results.faceLandmarks[0].slice(0, 468).map(pt => ({
+            x: 1.0 - pt.x,
+            y: pt.y
+          }));
+
+          // Sample live user skin tone from mirrored base canvas to match lighting/color
+          const liveSkin = sampleAverageSkinColor(outputCanvas, liveLandmarks);
+          const tintR = Math.min(1.6, Math.max(0.5, liveSkin.r / targetAvgSkin.r));
+          const tintG = Math.min(1.6, Math.max(0.5, liveSkin.g / targetAvgSkin.g));
+          const tintB = Math.min(1.6, Math.max(0.5, liveSkin.b / targetAvgSkin.b));
+
+          // 2. Render warped 3D target face mesh onto WebGL canvas
+          warper.render(liveLandmarks, targetUVs, meshTriangles, {
+            tintR,
+            tintG,
+            tintB,
+            skinMatch: state.skinMatch,
+            brightness: state.brightness
+          });
+
+          // 3. Build feathered alpha mask (with optional inner mouth cutout)
+          drawFeatheredFaceMask(liveLandmarks, width, height);
+
+          // 4. Combine warped texture + feathered mask
+          compositeCtx.clearRect(0, 0, width, height);
+          compositeCtx.globalCompositeOperation = 'source-over';
+          compositeCtx.drawImage(warper.canvas, 0, 0, width, height);
+          compositeCtx.globalCompositeOperation = 'destination-in';
+          compositeCtx.drawImage(maskCanvas, 0, 0, width, height);
+
+          // 5. Composite onto main output canvas (respecting Split-Screen if enabled)
+          ctx.save();
+          if (state.splitEnabled) {
+            const splitX = Math.round(width * state.splitPos);
+            ctx.beginPath();
+            ctx.rect(0, 0, splitX, height);
+            ctx.clip();
+          }
+
+          ctx.globalAlpha = state.opacity;
+          ctx.drawImage(compositeCanvas, 0, 0, width, height);
+          ctx.globalAlpha = 1.0;
+
+          if (showWireframe) {
+            drawWireframeOverlay(liveLandmarks, width, height);
+          }
+          ctx.restore();
+        } else {
+          faceDetectedBadge.textContent = 'Searching for Face...';
+          faceDetectedBadge.className =
+            'px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 text-[11px] font-medium text-zinc-400';
+        }
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    // =========================================================================
+    // 9. UI EVENT LISTENERS & CONTROLS
+    // =========================================================================
+    startCameraBtn.addEventListener('click', startWebcam);
+
+    // Custom Face Upload
+    const faceUploadInput = document.getElementById('faceUploadInput');
+    document.getElementById('uploadTileBtn').addEventListener('click', () => faceUploadInput.click());
+
+    faceUploadInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = async () => {
+          const ok = await processTargetFaceSource(img, file.name.slice(0, 18));
+          if (ok) {
+            activePresetId = null;
+            updatePresetSelectionUI();
+            showToast('Custom face mapped onto 3D mesh!', '🎉');
+          }
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    // Wireframe Toggle
+    document.getElementById('toggleMeshBtn').addEventListener('click', () => {
+      showWireframe = !showWireframe;
+      const lbl = document.getElementById('meshStateLabel');
+      lbl.textContent = showWireframe ? 'ON' : 'OFF';
+      lbl.className = showWireframe ? 'text-indigo-400' : 'text-zinc-400';
+    });
+
+    // Sliders
+    const bindSlider = (id, valId, key, scale = 100, suffix = '%') => {
+      const el = document.getElementById(id);
+      const valEl = document.getElementById(valId);
+      el.addEventListener('input', () => {
+        const num = Number(el.value);
+        state[key] = num / scale;
+        valEl.textContent = `${num}${suffix}`;
+        if (key === 'splitPos') {
+          document.getElementById('splitDivider').style.left = `${num}%`;
+        }
+      });
+    };
+
+    bindSlider('opacitySlider', 'opacityVal', 'opacity', 100, '%');
+    bindSlider('featherSlider', 'featherVal', 'feather', 100, '%');
+    bindSlider('skinMatchSlider', 'skinMatchVal', 'skinMatch', 100, '%');
+    bindSlider('brightnessSlider', 'brightnessVal', 'brightness', 100, '%');
+    bindSlider('splitSlider', 'splitVal', 'splitPos', 100, '%');
+
+    // Mouth Cutout Toggle
+    document.getElementById('mouthCutoutToggle').addEventListener('change', (e) => {
+      state.mouthCutout = e.target.checked;
+    });
+
+    // Split-Screen Toggle
+    document.getElementById('splitToggle').addEventListener('change', (e) => {
+      state.splitEnabled = e.target.checked;
+      const wrapper = document.getElementById('splitSliderWrapper');
+      const divider = document.getElementById('splitDivider');
+      if (state.splitEnabled) {
+        wrapper.classList.remove('opacity-40', 'pointer-events-none');
+        divider.classList.remove('hidden');
+      } else {
+        wrapper.classList.add('opacity-40', 'pointer-events-none');
+        divider.classList.add('hidden');
+      }
+    });
+
+    // Reset Defaults
+    document.getElementById('resetControlsBtn').addEventListener('click', () => {
+      state.opacity = 0.92;
+      state.feather = 0.45;
+      state.skinMatch = 0.65;
+      state.brightness = 1.0;
+      state.mouthCutout = true;
+
+      document.getElementById('opacitySlider').value = 92;
+      document.getElementById('opacityVal').textContent = '92%';
+      document.getElementById('featherSlider').value = 45;
+      document.getElementById('featherVal').textContent = '45%';
+      document.getElementById('skinMatchSlider').value = 65;
+      document.getElementById('skinMatchVal').textContent = '65%';
+      document.getElementById('brightnessSlider').value = 100;
+      document.getElementById('brightnessVal').textContent = '100%';
+      document.getElementById('mouthCutoutToggle').checked = true;
+
+      showToast('Blending settings reset to defaults', '🔄');
+    });
+
+    // Snapshot Capture & Download
+    const snapshotModal = document.getElementById('snapshotModal');
+    snapshotBtn.addEventListener('click', () => {
+      const dataUrl = outputCanvas.toDataURL('image/png');
+      document.getElementById('snapshotPreviewImg').src = dataUrl;
+      document.getElementById('downloadSnapLink').href = dataUrl;
+      snapshotModal.classList.remove('hidden');
+    });
+
+    const closeModal = () => snapshotModal.classList.add('hidden');
+    document.getElementById('closeModalBtn').addEventListener('click', closeModal);
+    document.getElementById('discardSnapBtn').addEventListener('click', closeModal);
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', initMediaPipe);
+  </script>
+</body>
+</html>
